@@ -35,13 +35,13 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnGpu: Button
     private lateinit var btnNpu: Button
 
-    //Secondary string for frames analysis and inference
+    //Secondary thread for frames analysis and inference
     private lateinit var cameraExecutor: ExecutorService
 
     //IA Engine (using interface "Plug & Play")
     private lateinit var objectDetector: ObjectDetector
 
-    //String 3: Obstacle filter + TTS and vibration
+    //Thread 3: Obstacle filter + TTS and vibration
     private lateinit var obstacleFilter: ObstacleFilter
     private lateinit var feedbackManager: FeedbackManager
 
@@ -103,7 +103,7 @@ class MainActivity : AppCompatActivity() {
         debugHudText.text = "Cambiando a $target..."
         setButtonsEnabled(false)
 
-        // Initialize accelerator on secondary string
+        // Initialize accelerator on secondary thread
         cameraExecutor.execute {
             objectDetector.initialize(target)
             val active = objectDetector.activeAccelerator
@@ -169,7 +169,7 @@ class MainActivity : AppCompatActivity() {
                     it.surfaceProvider = viewFinder.surfaceProvider
                 }
 
-            //Case 2: Image analyzer pipeline in the background (String 1)
+            //Case 2: Image analyzer pipeline in the background (Thread 1)
             val imageAnalyzer = ImageAnalysis.Builder()
                 //Discard late frames to prevent lag
                 .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
@@ -183,10 +183,10 @@ class MainActivity : AppCompatActivity() {
                             val rotation = imageProxy.imageInfo.rotationDegrees
                             val uprightBitmap = rotateBitmap(rawBitmap, rotation)
 
-                            // Execute YOLOv8 inference (String 2)
+                            // Execute YOLOv8 inference (Thread 2)
                             val result = objectDetector.detect(uprightBitmap)
 
-                            //String 3: Whitelist + persistency and announce
+                            //Thread 3: Whitelist + persistency and announce
                             val filteredObstacles = obstacleFilter.filter(result.detections)
                             feedbackManager.announce(filteredObstacles)
 
@@ -262,7 +262,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         super.onDestroy()
-        //Queue engine closing before shutdown the string
+        //Queue engine closing before shutdown the thread
         cameraExecutor.execute { objectDetector.close() }
         cameraExecutor.shutdown()
         feedbackManager.shutdown()
