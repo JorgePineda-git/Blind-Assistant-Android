@@ -220,8 +220,7 @@ class MainActivity : AppCompatActivity() {
                             val hudMessage = "HW: ${result.activeAccelerator} (${result.statusNote})\n" +
                                     "Latencia: ${result.inferenceTimeMs} ms | FPS: ${"%.1f".format(currentFps)}\n" +
                                     "Objs (${result.detections.size}): $objectsText" +
-                                    "\nVoz ES: ${filteredObstacles.firstOrNull()?.spanishName ?: "Ninguno"}"
-
+                                    "\nVoz ES: ${filteredObstacles.firstOrNull()?.let { "${it.spanishName} [${it.zone.shortLabel} ~${"%.1f".format(it.distanceMeters)}m]" } ?: "Ninguno"}"
                             runOnUiThread {
                                 debugHudText.text = hudMessage
                             }

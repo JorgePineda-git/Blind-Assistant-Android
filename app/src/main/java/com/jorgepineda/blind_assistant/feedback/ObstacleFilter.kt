@@ -2,12 +2,29 @@ package com.jorgepineda.blind_assistant.feedback
 
 import com.jorgepineda.blind_assistant.ml.DetectionResult
 
+
+enum class SpatialZone(val phrase: String, val shortLabel: String) {
+    LEFT("a la izquierda", "IZQ"),
+    CENTER("al frente", "FRENTE"),
+    RIGHT("a la derecha", "DER")
+}
+
+enum class ProximityLevel(val phrase: String) {
+    VERY_CLOSE("muy cerca"),
+    NEAR("cerca"),
+    FAR("lejos")
+}
+
 /**
- * Represents a validated obstacle, translated to Spanish and ready for feedback
+ * Represents a validated obstacle, translated to Spanish, spatial zone and distance
  */
 data class FilteredObstacle(
     val detection: DetectionResult,
-    val spanishName: String
+    val spanishName: String,
+    val zone: SpatialZone,
+    val proximity: ProximityLevel,
+    val distanceMeters: Float,
+    val priorityScore: Float
 )
 
 /**
@@ -41,6 +58,30 @@ class ObstacleFilter(
         "door" to "puerta"
     )
 
+    //Average real height in meters for pinhole model
+    private val realHeightMeters: Map<String, Float> = mapOf(
+        "person" to 1.70f,
+        "bicycle" to 1.10f,
+        "car" to 1.50f,
+        "motorcycle" to 1.15f,
+        "bus" to 3.00f,
+        "truck" to 2.80f,
+        "traffic light" to 2.80f,
+        "fire hydrant" to 0.85f,
+        "stop sign" to 2.00f,
+        "bench" to 0.85f,
+        "dog" to 0.55f,
+        "umbrella" to 1.00f,
+        "chair" to 0.85f,
+        "couch" to 0.90f,
+        "potted plant" to 0.60f,
+        "bed" to 0.70f,
+        "dining table" to 0.75f,
+        "laptop" to 0.35f,
+        "bottle" to 0.25f,
+        "door" to 2.10f
+    )
+
     //Count consecutive frames for each label
     private val consecutiveCounts = mutableMapOf<String, Int>()
 
@@ -71,19 +112,43 @@ class ObstacleFilter(
         //3. Keep only if N continuous frames are reached
         return candidates
             .filter { (consecutiveCounts[it.label] ?: 0) >= requiredConsecutiveFrames }
-            .map { det ->
-                FilteredObstacle(
-                    detection = det,
-                    spanishName = obstacleWhiteList[det.label] ?: det.label
+            .map { det -> buildFilteredObstacle(det) }
+            // Closer and upfront first
+            .sortedByDescending { it.priorityScore }
+    }
 
-                )
-            }
-            // Priority to bigger/closer objects
-            .sortedByDescending { obstacle ->
-                val width = obstacle.detection.right - obstacle.detection.left
-                val height = obstacle.detection.bottom - obstacle.detection.top
-                width * height
-            }
+    private fun buildFilteredObstacle(det: DetectionResult): FilteredObstacle {
+        val centerX = (det.left + det.right) / 2f
+        val boxHeight = (det.bottom - det.top).coerceAtLeast(0.05f)
+
+        val zone = when {
+            centerX < 0.30f -> SpatialZone.LEFT
+            centerX > 0.70f -> SpatialZone.RIGHT
+            else -> SpatialZone.CENTER
+        }
+
+        //Approximated focal factor for common mobile vertical POV (~60°)
+        val realHeight = realHeightMeters[det.label] ?: 1.0f
+        val distanceMeters = ((realHeight * 0.60f) / boxHeight).coerceIn(0.3f, 15.0f)
+
+        val proximity = when {
+            distanceMeters < 1.5f || boxHeight >= 0.65f -> ProximityLevel.VERY_CLOSE
+            distanceMeters < 3.5f || boxHeight >= 0.35f -> ProximityLevel.NEAR
+            else -> ProximityLevel.FAR
+        }
+
+        //Greater score if closer, 1.5x if its ahead
+        val centerMultiplier = if (zone == SpatialZone.CENTER) 1.5f else 1.0f
+        val priorityScore = (10f / distanceMeters) * centerMultiplier
+
+        return FilteredObstacle(
+            detection = det,
+            spanishName = obstacleWhiteList[det.label] ?: det.label,
+            zone = zone,
+            proximity = proximity,
+            distanceMeters = distanceMeters,
+            priorityScore = priorityScore
+        )
     }
 
     fun reset() {
