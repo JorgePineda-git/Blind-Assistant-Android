@@ -25,11 +25,13 @@ import com.jorgepineda.blind_assistant.ml.YoloDetector
 import com.jorgepineda.blind_assistant.feedback.FeedbackManager
 import com.jorgepineda.blind_assistant.feedback.FilteredObstacle
 import com.jorgepineda.blind_assistant.feedback.ObstacleFilter
+import com.jorgepineda.blind_assistant.ui.OverlayView
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 
 class MainActivity : AppCompatActivity() {
     private lateinit var viewFinder: PreviewView
+    private lateinit var overlayView: OverlayView
     private lateinit var debugHudText: TextView
     private lateinit var btnCpu: Button
     private lateinit var btnGpu: Button
@@ -72,6 +74,7 @@ class MainActivity : AppCompatActivity() {
 
         //Link kotlin var to XML ID
         viewFinder = findViewById(R.id.viewFinder)
+        overlayView = findViewById(R.id.overlayView)
         debugHudText = findViewById(R.id.debugHudText)
         btnCpu = findViewById(R.id.btnCpu)
         btnGpu = findViewById(R.id.btnGpu)
@@ -182,6 +185,8 @@ class MainActivity : AppCompatActivity() {
                             val rawBitmap = imageProxy.toBitmap()
                             val rotation = imageProxy.imageInfo.rotationDegrees
                             val uprightBitmap = rotateBitmap(rawBitmap, rotation)
+                            val imgWidth = uprightBitmap.width
+                            val imgHeight = uprightBitmap.height
 
                             // Execute YOLOv8 inference (Thread 2)
                             val result = objectDetector.detect(uprightBitmap)
@@ -189,6 +194,7 @@ class MainActivity : AppCompatActivity() {
                             //Thread 3: Whitelist + persistency and announce
                             val filteredObstacles = obstacleFilter.filter(result.detections)
                             feedbackManager.announce(filteredObstacles)
+                            overlayView.setResults(filteredObstacles, imgWidth, imgHeight)
 
                             // Free temporary bitmaps to avoid memory leaks
                             if (uprightBitmap !== rawBitmap) {
