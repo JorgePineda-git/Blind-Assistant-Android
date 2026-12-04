@@ -51,4 +51,7 @@ Si la cámara, la inteligencia artificial y la voz compartieran el mismo hilo de
 
 ## Video Demo
 
-> **Instrucción rápida:** Edita este `README.md` desde la web de GitHub, borra esta cita y **arrastra tu archivo `.mp4` aquí abajo**. GitHub generará un reproductor nativo sin aumentar el peso de tu repositorio.
+
+https://github.com/user-attachments/assets/ffb275f5-5462-4b50-8ee4-493d47077ca8
+
+
